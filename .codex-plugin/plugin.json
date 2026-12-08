@@ -1,6 +1,6 @@
 {
   "name": "mc-testkit-skill",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Codex workflows for wiring mc-testkit E2E and serve testing into Minecraft Bukkit/Paper/Folia/Spigot plugin projects.",
   "author": {
     "name": "WCPE",

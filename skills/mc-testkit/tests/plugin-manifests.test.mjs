@@ -20,7 +20,7 @@ test('four plugin manifests stay aligned', () => {
   assert.equal(devin.name, 'mc-testkit')
 
   for (const manifest of [root, codex, claude, devin]) {
-    assert.equal(manifest.version, '0.18.0')
+    assert.equal(manifest.version, '0.19.0')
     assert.equal(manifest.license, 'MIT')
     assert.equal(manifest.homepage, 'https://github.com/wcpe/mc-testkit-skill')
     assert.equal(manifest.repository, 'https://github.com/wcpe/mc-testkit-skill')
