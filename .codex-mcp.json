@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mc-testkit": {
+      "command": "node",
+      "args": ["./mcp/mc-testkit-mcp.mjs"],
+      "cwd": "."
+    }
+  }
+}

@@ -7,5 +7,12 @@
   "repository": "https://github.com/wcpe/mc-testkit-skill",
   "license": "MIT",
   "keywords": ["minecraft", "bukkit", "paper", "folia", "spigot", "e2e", "integration-test", "gradle", "mc-testkit", "mineflayer", "gametest"],
-  "mcpServers": "./.mcp.json"
+  "mcpServers": {
+    "mc-testkit": {
+      "command": "node",
+      "args": ["mcp/mc-testkit-mcp.mjs"],
+      "cwd": "."
+    }
+  },
+  "hooks": "./hooks.json"
 }

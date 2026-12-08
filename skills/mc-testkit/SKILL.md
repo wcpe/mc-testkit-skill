@@ -55,7 +55,7 @@ node scripts/resolve-template.mjs --source github --version 0.18.0 --destination
 - 资产：内置 `0.18.0` 模板快照，供离线/可复现接入使用。
 - 脚本：`scripts/resolve-template.mjs` 统一复制内置模板或 GitHub 模板（版本↔提交映射含 0.4.1–0.18.0 全部发布版）。
 - MCP：`mc_testkit_read_result` 读结果文件；`mc_testkit_list_tasks` 列 Gradle 生成任务。
-- 护栏 hook：PostToolUse 禁 `includeBuild(".../mc-testkit")`、提醒冻结契约名不改名。
+- 护栏 hook：PreToolUse 硬拦截新增 `includeBuild(".../mc-testkit")`，PostToolUse 继续提醒冻结契约名不改名。
 
 ## 完成判据
 

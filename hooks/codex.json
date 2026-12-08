@@ -1,0 +1,31 @@
+{
+  "description": "mc-testkit guardrails for Codex.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write|MultiEdit|edit|write|str_replace_editor|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/run-hook.mjs\" --host codex guard-mc-testkit.js",
+            "commandWindows": "node \"%PLUGIN_ROOT%/hooks/run-hook.mjs\" --host codex guard-mc-testkit.js",
+            "statusMessage": "检查 mc-testkit includeBuild 规则"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write|MultiEdit|edit|write|str_replace_editor|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/run-hook.mjs\" --host codex guard-mc-testkit.js",
+            "commandWindows": "node \"%PLUGIN_ROOT%/hooks/run-hook.mjs\" --host codex guard-mc-testkit.js",
+            "statusMessage": "检查 mc-testkit 冻结契约"
+          }
+        ]
+      }
+    ]
+  }
+}

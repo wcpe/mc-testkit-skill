@@ -1,15 +1,24 @@
 {
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|edit|write|notebook_edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "if [ -f \"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-$CLAUDE_PLUGIN_ROOT}}/hooks/guard-mc-testkit.js\" ]; then node \"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-$CLAUDE_PLUGIN_ROOT}}/hooks/guard-mc-testkit.js\"; fi"
-          }
-        ]
-      }
-    ]
-  }
+  "PreToolUse": [
+    {
+      "matcher": "apply_patch|Edit|Write|MultiEdit|edit|write|str_replace_editor|replace",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node \"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${CODEX_PLUGIN_ROOT}}}}/hooks/run-hook.mjs\" --host devin guard-mc-testkit.js"
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "apply_patch|Edit|Write|MultiEdit|edit|write|str_replace_editor|replace",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node \"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${CODEX_PLUGIN_ROOT}}}}/hooks/run-hook.mjs\" --host devin guard-mc-testkit.js"
+        }
+      ]
+    }
+  ]
 }

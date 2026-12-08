@@ -6,17 +6,21 @@
     "name": "WCPE",
     "url": "https://github.com/wcpe"
   },
-  "homepage": "https://github.com/wcpe/mc-testkit",
+  "homepage": "https://github.com/wcpe/mc-testkit-skill",
+  "repository": "https://github.com/wcpe/mc-testkit-skill",
   "license": "MIT",
+  "hooks": "./hooks/hooks.json",
   "keywords": [
     "minecraft",
     "bukkit",
     "paper",
     "folia",
+    "spigot",
     "e2e",
     "integration-test",
     "gradle",
     "mc-testkit",
-    "mineflayer"
+    "mineflayer",
+    "gametest"
   ]
 }
