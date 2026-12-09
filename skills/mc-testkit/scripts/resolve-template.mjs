@@ -11,22 +11,22 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const EMBEDDED_ARCHIVE = 'mc-testkit-template-v0.18.0.zip'
-const DEFAULT_VERSION = '0.18.0'
+export const EMBEDDED_ARCHIVE = 'mc-testkit-template-v0.23.1.zip'
+export const DEFAULT_VERSION = '0.23.1'
 const DEFAULT_REPO = 'https://github.com/wcpe/mc-testkit'
 const COMMIT_RE = /^[0-9a-fA-F]{40}$/
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+].*)?$/
-const KNOWN_VERSION_REFS = new Map([
+export const KNOWN_VERSION_REFS = new Map([
   ['0.4.1', 'ce8822f628e82f4a7500479e1d8bf818c350d1ba'],
   ['v0.4.1', 'ce8822f628e82f4a7500479e1d8bf818c350d1ba'],
   ['0.4.2', 'b2de34cb16b36c5beeb252f497f4cc7b84b7cb9c'],
   ['v0.4.2', 'b2de34cb16b36c5beeb252f497f4cc7b84b7cb9c'],
   ['0.5.0', '8b29faba92ca20749dd367d31f411dec2f465caa'],
   ['v0.5.0', '8b29faba92ca20749dd367d31f411dec2f465caa'],
-  ['0.5.1', '8aa84f03f364d04509e4178be3738eff4a857f80'],
-  ['v0.5.1', '8aa84f03f364d04509e4178be3738eff4a857f80'],
+  ['0.5.1', 'b5452ab454f1e2fe52535625c284db9fb07fc312'],
+  ['v0.5.1', 'b5452ab454f1e2fe52535625c284db9fb07fc312'],
   ['0.6.0', '43fae4cb420a1201510cc00bf3033b9160974175'],
   ['v0.6.0', '43fae4cb420a1201510cc00bf3033b9160974175'],
   ['0.7.0', '0b9dd023a9fec9588481c084fd8ebdc973c8daf2'],
@@ -67,7 +67,36 @@ const KNOWN_VERSION_REFS = new Map([
   ['v0.17.2', '73aabf0b7e694c3e1cb754c1e6b5e2bf25097052'],
   ['0.18.0', '55c2aacb37d5dbb2a9e2089450163fad2ca70760'],
   ['v0.18.0', '55c2aacb37d5dbb2a9e2089450163fad2ca70760'],
+  ['0.18.1', 'f8f933cc33aa561b3ccdede3f411e1bce11b8e74'],
+  ['v0.18.1', 'f8f933cc33aa561b3ccdede3f411e1bce11b8e74'],
+  ['0.19.0', 'c740bf0ab91da0c7a91ec2a0a61d32fede3e90f1'],
+  ['v0.19.0', 'c740bf0ab91da0c7a91ec2a0a61d32fede3e90f1'],
+  ['0.20.1', '47c075b7a7a17f41f63527bebf76e3c763525dfb'],
+  ['v0.20.1', '47c075b7a7a17f41f63527bebf76e3c763525dfb'],
+  ['0.22.0', 'b7106ad5b1df2a01dab766dd03972fc1655eb9fb'],
+  ['v0.22.0', 'b7106ad5b1df2a01dab766dd03972fc1655eb9fb'],
+  ['0.23.0', 'd03451959be3d0fc3269c274da01886ea816ad1a'],
+  ['v0.23.0', 'd03451959be3d0fc3269c274da01886ea816ad1a'],
+  ['0.23.1', '28b817082c6b2da23a17cbd6ac482b77b6f95d0c'],
+  ['v0.23.1', '28b817082c6b2da23a17cbd6ac482b77b6f95d0c'],
 ])
+
+export function listVersionsInRange(from, to) {
+  return [...KNOWN_VERSION_REFS.keys()]
+    .filter((version) => !version.startsWith('v'))
+    .filter((version) => compareSemver(version, from) >= 0 && compareSemver(version, to) <= 0)
+    .sort(compareSemver)
+}
+
+function compareSemver(left, right) {
+  const a = left.split('.').map(Number)
+  const b = right.split('.').map(Number)
+  for (let index = 0; index < 3; index += 1) {
+    const delta = a[index] - b[index]
+    if (delta !== 0) return delta
+  }
+  return 0
+}
 
 function parseArgs(argv) {
   const args = {
@@ -122,24 +151,22 @@ function ensureDestination(destination, force) {
   rmSync(destination, { recursive: true, force: true, maxRetries: 3 })
 }
 
-function normalizeRef(version) {
+export function normalizeRef(version) {
   const value = version.trim()
   const known = KNOWN_VERSION_REFS.get(value)
   if (known) return known
   return SEMVER_RE.test(value) ? `v${value}` : value
 }
 
-function prepareEmbeddedTemplate(skillRoot, workDir) {
-  const archive = join(skillRoot, 'assets', EMBEDDED_ARCHIVE)
-  if (!existsSync(archive)) throw new Error(`找不到内置模板快照：assets/${EMBEDDED_ARCHIVE}`)
-
+function extractEmbeddedArchive(archive, archiveName, workDir) {
+  if (!existsSync(archive)) throw new Error(`找不到内置模板快照：assets/${archiveName}`)
   const extractDir = join(workDir, 'embedded')
   mkdirSync(extractDir, { recursive: true })
   extractZip(archive, extractDir)
 
   const source = join(extractDir, 'template')
   if (!existsSync(source)) throw new Error('内置模板快照缺少 template/ 根目录。')
-  console.log(`使用内置模板快照：${EMBEDDED_ARCHIVE}`)
+  console.log(`使用内置模板快照：${archiveName}`)
   return source
 }
 
@@ -242,9 +269,13 @@ function main() {
   mkdirSync(workDir, { recursive: true })
 
   try {
-    const source = args.source === 'embedded'
-      ? prepareEmbeddedTemplate(skillRoot, workDir)
-      : prepareGithubTemplate(args.repo, normalizeRef(args.version), workDir)
+    let source
+    if (args.source === 'embedded') {
+      const archive = join(skillRoot, 'assets', `mc-testkit-template-v${args.version}.zip`)
+      source = extractEmbeddedArchive(archive, `mc-testkit-template-v${args.version}.zip`, workDir)
+    } else {
+      source = prepareGithubTemplate(args.repo, normalizeRef(args.version), workDir)
+    }
 
     cpSync(source, destination, { recursive: true })
     console.log(`已复制 mc-testkit 模板到：${displayPath(destination)}`)
@@ -253,9 +284,14 @@ function main() {
   }
 }
 
-try {
-  main()
-} catch (error) {
-  console.error(error.message)
-  process.exit(1)
+const entry = process.argv[1]
+const isMain = entry && pathToFileURL(resolve(entry)).href === import.meta.url
+
+if (isMain) {
+  try {
+    main()
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
 }

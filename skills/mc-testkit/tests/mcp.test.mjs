@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const server = path.join(repoRoot, 'mcp', 'mc-testkit-mcp.mjs')
+const pluginVersion = JSON.parse(readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8')).version
 
 test('MCP initialize and tools/list over stdio', () => {
   const requests = [
@@ -41,6 +43,7 @@ test('MCP initialize and tools/list over stdio', () => {
   assert.ok(init, 'initialize response')
   assert.equal(init.result.protocolVersion, '2024-11-05')
   assert.equal(init.result.serverInfo.name, 'mc-testkit')
+  assert.equal(init.result.serverInfo.version, pluginVersion)
   assert.deepEqual(init.result.capabilities, { tools: {} })
 
   const listed = messages.find((message) => message.id === 2)

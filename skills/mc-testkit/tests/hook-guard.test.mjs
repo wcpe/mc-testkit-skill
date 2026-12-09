@@ -91,7 +91,7 @@ test('PreToolUse blocks Write, Edit, and str_replace_editor payloads', () => {
 test('normal maven plugin build edits are allowed', () => {
   const result = runHook(patchPayload('build.gradle.kts', [
     'plugins {',
-    '    id("top.wcpe.mc-testkit") version "0.18.0"',
+    '    id("top.wcpe.mc-testkit") version "0.23.1"',
     '}'
   ]))
   assert.equal(result.status, 0, result.stderr)

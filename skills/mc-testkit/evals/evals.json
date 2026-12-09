@@ -12,7 +12,7 @@
         "build.gradle.kts 应用了 id(\"top.wcpe.mc-testkit\") 且有 mcTestkit { } 块，内含 backend(platform = paper, version = \"1.20.1\") 与 scenario(\"smoke\")",
         "dependencies{} 里 pluginUnderTest 指向 MyShop 的 jar，而把桩 harness jar 作为单独的 plugin(...) 注入（关键：没有把 harness 当成 pluginUnderTest）",
         "说明桩 harness 是独立 Gradle 子工程，需先用 ./gradlew -p <harness 目录> jar 构建出 fat jar，且不把它加进根工程 settings.gradle.kts",
-        "说明拷贝 template/ 后要改：桩包名（com.example.e2e → 自己的）、plugin.yml 的 main、build.gradle.kts 的 group，以及 paper-api / api-version 对齐后端 MC 版本",
+        "说明拷贝 template/ 后要改：桩包名（com.example.e2e → 自己的）、plugin.yml 的 main、build.gradle.kts 的 group，以及 paper-api 对齐后端 MC 版本；plugin.yml 不声明 api-version（模板如此，声明会拒载其它版本）",
         "给出运行命令 ./gradlew e2eSmoke 且带 -PmcTestkit.botDir=<bot 目录>",
         "没有臆造不存在的 DSL 字段或任务名（如 testServer{}/e2eTest/runE2e 之类），DSL 块与任务名都与 mc-testkit 真实契约一致"
       ]
@@ -57,7 +57,7 @@
       "expectations": [
         "集群场景 bank-sync 用 backends(\"s1\",\"s2\") + via = \"velocity\"，并指出 v0.3.0 起 Velocity 已实装 modern forwarding、可用于集群 /server 切换（不再是声明支持却跑不通）",
         "明确指出压测场景不能经 Velocity（stress + via = velocity 配置期中文报错，Velocity 单端口无法『一端口对一后端』钉服），压测改用 Waterfall/BungeeCord 或省略 via 直连后端端口",
-        "说明 Velocity 用自有版本号（VELOCITY_VERSION 缺省 3.3.0-SNAPSHOT，与后端 MC 版本无关），且消费方无需手动配 forwarding secret / 离线放行（编排自动写 velocity.toml + 后端 paper-global proxies.velocity）",
+        "说明 Velocity 用自有版本号（0.23.1 的 VELOCITY_VERSION 缺省 3.5.1，与后端 MC 版本无关），且消费方无需手动配 forwarding secret / 离线放行（编排自动写 velocity.toml + 后端 paper-global proxies.velocity）",
         "同一个 kebab id bank-sync 三处一致：DSL 的 action/场景名、桩 ScenarioName 的 .id + dispatchScenario 分支、bot 的 scenarios 文件 + connectAndWait 的 scenarioRunner case",
         "给出正确任务名：集群 e2eBankSyncCluster，压测按 <Key> 折法（场景名折 PascalCase + Stress 后缀）",
         "桩侧跨服一致/账实一致用查共享 DB 的真实断言，而非到达标记 / 无条件 passScenario",

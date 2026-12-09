@@ -9,6 +9,8 @@
 - [集群场景（跨服切换 + 一致性）](#集群场景跨服切换--一致性)
 - [压测场景（N 服 × M bot 钉服）](#压测场景n-服--m-bot-钉服)
 - [单场景多 bot](#单场景多-bot)
+- [常驻批量车道](#常驻批量车道)
+- [受控重连（quit → 离场 → 同身份重进）](#受控重连quit--离场--同身份重进)
 - [自检](#写完一个场景的自检)
 
 ---
@@ -256,6 +258,83 @@ module.exports = async function runIdleWalk(context) {
 
 ---
 
+## 常驻批量车道
+
+一组同后端场景逐一起停太贵时，用 `batch("组名") { scenarios(...) }` 让它们**共享一次服务端起停**：桩判定后不关服、复位幂等门待命；编排逐场景重起 bot、把桩经 console 命令通道 rearm 到下一幕，连续判定整组成员。批量成员必须声明 `bot`——如下例的 `bot { }`（省略 action 时内核按场景名分发，V9 要求显式 action 时须等于场景名）。
+
+```kotlin
+mcTestkit {
+    backend("paper") { version = "1.20.1" }
+    scenario("chest-open") { backend = "paper"; bot { } }
+    scenario("chest-take") { backend = "paper"; bot { } }
+    scenario("chest-put")  { backend = "paper"; bot { } }
+
+    batch("chest-suite") {
+        scenarios("chest-open", "chest-take", "chest-put")
+        rearmSettleSeconds = 5                    // 默认 5，可配 0
+        continueOnFail = true                     // 默认 true；结果文件超时缺席永远中止整批
+        betweenScenarios(CleanupChestHook())      // 场间清场接缝，清什么由消费方决定
+    }
+}
+```
+
+跑 `./gradlew e2eBatchChestSuite`，停用 `stopBatchChestSuite`；成员原有 `e2e<Key>` 任务照常保留、两条车道并存。
+
+**v1 边界**：成员只能**直连单后端 + 至少一个 bot**，且全部成员同一后端；经代理 / 集群 / 压测、无 bot、含 `driver` 或 `readyScenario`、场景名含空白、成员重复引用、bot 显式 `action` ≠ 场景名、后端 < 1.8 都在配置期中文拒绝。批量里成员 `beforeScenario`/`afterScenario` 是**批量级**一次配对（不是逐场景）；逐场景隔离清场用 `betweenScenarios`，钩子抛异常即中止整批。
+
+**bot 驱动必须「先 rearm 再驱动」**，且要 await rearm 回执后再发业务动作：
+
+```js
+module.exports = async function runBatchScenario({ bot, log }) {
+  if (process.env.MC_TESTKIT_E2E_BATCH_MODE === 'true') {
+    const sc = process.env.MC_TESTKIT_E2E_BATCH_SCENARIO
+    const rf = process.env.MC_TESTKIT_E2E_BATCH_RESULT_FILE
+    const res = await execCommand(bot, `mc-testkit-rearm ${sc} ${rf}`)
+    if (!res.ok) throw new Error(`rearm 失败：${res.output}`)
+    log(`rearm 已确认：${sc}`)
+  }
+  // …等 E2E_READY / 驱动 / 触发断言（与原车道一致）
+}
+```
+
+统一让首场景也走 rearm（重指相同值是幂等 no-op），消费方只写一个驱动函数，不必为首场景分叉。
+
+**桩侧适配义务**（真实工作量，框架无法代办）：
+
+1. 覆盖 `resetForNextScenario()`：基类只复位 `finished` + `assertionCaller`；消费方自有单次门（模板例：`started`、`readySignalSent`、per-scenario 时钟 / 集合）必须自行复位，漏一个就静默卡死到批量超时。
+2. 覆盖 `onScenarioRearmed(requester, newScenarioId)` 做装备发放 / READY 重发 / 超时 arm 等 per-scenario 初始化。
+3. 场景驱动挂在业务动作 / 断言触发路径上，不要挂在 join 时刻；join 即时型桩不适用批量后续场景。
+4. 触发点动态读当前 `scenarioId`，不要把首场景缓存成唯一值驱动所有逻辑。
+
+落地建议：先用 2 场景 pilot 验证桩改造模式，再铺开几十格；矩阵场景各自在不同后端，不满足「同一后端」，不能进批量。
+
+> 模板快照**不含**现成的批量驱动样板（没有 `BATCH_*` 处理文件）；按本节片段在 bot 场景分发里自行接入 `execCommand` rearm。`MC_TESTKIT_E2E_BATCH_*` 由编排注入，不要写死。
+
+---
+
+## 受控重连（quit → 离场 → 同身份重进）
+
+「玩家 quit → 离场 ≥N 秒 → 同身份重进」类会话状态机验收（租约 TTL、离场任务清场、重进恢复）用受控重连表达。两层配置：
+
+- 进程级：契约 env `MC_TESTKIT_E2E_BOT_RECONNECT_DELAY_MS`（缺省 3000，合法整数毫秒 `[0, 2147483647]`；越界 / 非数值 / 非整串整数如 `30s` 回落缺省）。编排不下发缺省，消费方经 `bot { env(...) }` 或 shell env 覆盖。
+- 场景级：`reconnectOnDisconnect({ delayMs })` 逐次覆盖、仅下一次重连生效；须在本次 quit/end **前**登记，重复登记不累加延迟。
+
+```js
+const reconnected = reconnectOnDisconnect({ delayMs: 30_000 })
+bot.quit('离场验收')
+const rejoinedBot = await reconnected          // 新 bot，同用户名 = 同身份（离线 UUID 由用户名派生）
+await waitForMessage(rejoinedBot, (t) => t.includes(`E2E_READY:${config.action}`), config.readyTimeoutMs, '重进 ready')
+rejoinedBot.chat('E2E_QUIT_RECONNECT_REJOINED')  // 模板约定标记，非冻结协议
+```
+
+**语义边界**：`delayMs` 只保证内核侧**客户端重连等待**（自客户端 `end` 起、到发起下次连接为止）；经代理时后端判该玩家离线可能晚于客户端 `end`，故「服务端实际离场时长」不由本值保证。判定真源在桩侧按 `PlayerQuitEvent` → 重进的精确计时（模板 `quit-reconnect` 即此口径）。
+
+模板 `template/bot/src/scenarios/quitReconnect.js` + 桩 `ScenarioName.QUIT_RECONNECT` 分支给出完整三态观测范式：首进采样身份 → quit 瞬间记时并挂离场期中段采样（`runLater`）→ 重进终采比对 UUID 并断言实际离场窗口 ≥ 约定下界。改业务断言时注意：中段采样由服务端 tick 排程，低 TPS 下可能晚于重进（明细记 online 且不代表提前重连），必须把该退化纳入判定；bot 包须 ≥ `0.4.0`，旧内核不认识 `delayMs`，会按 3 秒缺省重连并以「离场窗口不足」判负。
+
+> 模板 `bot/package.json` 在 v0.23.1 仍声明 `@wcpe/mc-testkit-bot: ^0.3.0`（lockfile 也锁 0.3.0）。跑本节样例前先把依赖改到 `^0.4.0` 并重新生成 lockfile，否则 `delayMs` 不会生效。
+
+---
+
 ## 写完一个场景的自检
 
 - [ ] id 三处一致（DSL `action`/场景名、桩 `ScenarioName.id` + dispatch 分支、bot 文件 + `scenarioRunner` case），全 kebab-case。
@@ -263,12 +342,14 @@ module.exports = async function runIdleWalk(context) {
 - [ ] bot 只操作不判定；判定全在桩、结果只进 `<scenario>.properties`。
 - [ ] 异步事件里的判定切回主线程再 `passScenario`。
 - [ ] 集群场景写了 `via`（必经代理）；压测场景没用 `count`/多 bot。
+- [ ] 批量成员全部直连同一后端、都有 bot；bot 先 rearm 再驱动；桩已复位自有单次门并动态读 `scenarioId`。
+- [ ] 受控重连在 quit 前登记 `reconnectOnDisconnect`；离场时长判定在桩侧，不拿客户端 delay 当服务端离场证据。
 - [ ] 跑对任务名（按 `<Key>` 折法）；透传业务参数走 `bot{ env() }` 而非改契约 env。
 
 
 ---
 
-## 新版本能力速览（v0.7.0–v0.18.0）
+## 新版本能力速览（v0.7.0–v0.23.1）
 
 - **场景生命周期钩子（FR-24，v0.14.0）**：`scenario("x") { hooks { before { ... }; ready { ... }; after { ... } } }` 三个时序点跑外部命令/脚本（如起依赖服务、收集取证）。钩子是后台进程、受输出预算监管；拿不到预算时拒绝执行外部命令。
 - **bot OP 提权（FR-29，v0.17.0）**：`bot { op = true }` 以玩家身份获得 OP（合并 `ops.json`，权限是显式开关）。需要 **console 身份**或**结构化命令结果**时用 `E2E_CMD` 通道 + bot 侧 `execCommand`/`execCommands`（FR-30/31，同版本）——两者互补，不能互替。
@@ -277,3 +358,7 @@ module.exports = async function runIdleWalk(context) {
 - **长场景等待上限（v0.18.0，FR-32）**：`resultTimeoutSeconds`（默认 600）按场景放宽等桩写结果的上限。
 - **serve 控制台（v0.13.0/0.14.0）**：`serve<Key>` 挂住后可直接在当前终端敲服务端控制台命令（直连→后端、经代理/集群→代理）；Windows 另有 ConPTY 附加控制台（FR-25，`serve<Key>Attach`）。
 - **残留进程收尾（v0.18.0，FR-34）**：`output-run.state` 记录输出所有权，构建被拒接手时按提示跑 `stopE2eProcesses`（核对进程台账后收掉旧构建的后端/代理/bot/钩子）。
+- **常驻批量（v0.22.0）**：第 7 个顶层块 `batch`，同后端一组场景共享一次服务端起停；`rearmSettleSeconds` / `continueOnFail` / `betweenScenarios` 与批量三件套 env，详见上文「常驻批量车道」。
+- **Maven classifier 四段式（v0.22.0）**：`mavenServer` / `mavenPlugin` 接受 `group:artifact:version:classifier`，同 artifact 不同 classifier 落不同镜像文件。
+- **受控重连（v0.22.0，FR-36）**：`reconnectOnDisconnect({ delayMs })` + `MC_TESTKIT_E2E_BOT_RECONNECT_DELAY_MS`，仅保证客户端重连等待；模板带 `quit-reconnect` 三态观测样例。
+- **快照坐标刷新（v0.23.1，FR-26）**：`-SNAPSHOT` 每次重新解析并关闭 changing-module 缓存，镜像只作最近一次落盘副本与诊断位置，不再遮挡新快照。

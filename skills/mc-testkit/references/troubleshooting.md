@@ -5,7 +5,7 @@ E2E 跑不过时按这套定位。先看结论真源，再按症状查表。表�
 ## 先看哪：失败定位四步
 
 1. **结果文件** `build/mc-testkit/results/<scenario>.properties`：`status` 是 `FAIL` 还是文件根本没生成？`message` 写了失败原因。这是判定真源。
-2. **服务端日志**：单后端在 `build/mc-testkit/run/logs/`，集群下每个后端在 `build/mc-testkit/run-<后端名>/logs/`。桩有没有 `onEnable`？被测插件有没有报错？场景驱动到哪步？
+2. **服务端日志**：每个后端都在 `build/mc-testkit/run-<后端名>/logs/`（v0.10.0 起按后端隔离运行目录）；声明 `runDirectory`（v0.18.0）时在该持久目录的 `logs/`。桩有没有 `onEnable`？被测插件有没有报错？场景驱动到哪步？
 3. **机器人日志**：在 `build/mc-testkit/results/` 下（bot 日志 / pid 与结果文件同目录）。连上了吗？被踢？等就绪信号超时？切服失败？
 4. **代理日志** `build/mc-testkit/run-proxy/proxy.log`（经代理时）：有没有可用后端？协议版本对不对？
 
@@ -45,7 +45,7 @@ E2E 跑不过时按这套定位。先看结论真源，再按症状查表。表�
 - **三处 id 一致**、全 kebab-case。
 - **冻结契约名没被改**：`MC_TESTKIT_E2E_` 前缀、`E2E_READY`/`E2E_STRESS_RESULT`/`E2E_DISCONNECT_NOW`/`E2E_UI_TOKEN`、结果键 `status`/`message`。
 - **桩 jar 已构建**且作 `plugin(...)` 注入（真实消费者）；被测插件 jar 的 env 已导出。
-- **MC 版本一致**：后端 version、桩 `paper-api` 与 `api-version`、`jvmToolchain`。
+- **MC 版本一致**：后端 version 与桩 `paper-api` 对齐；`plugin.yml` **不声明** `api-version`（模板如此，声明反而会拒载其它版本）。
 - **Folia 后端**：桩 `plugin.yml` 有 `folia-supported: true`；桩调度走 `runSync`/`runLater` 而非裸 `server.scheduler`。
 - **依赖服务已起**：被测插件要的 DB/Redis 等。
 - **经代理用 `via`**；**集群必经代理**；**压测不用 `count`**、**压测不经 Velocity**（用 Waterfall/BungeeCord 或直连）。
@@ -66,5 +66,12 @@ E2E 跑不过时按这套定位。先看结论真源，再按症状查表。表�
 - **bot/钩子输出超限**：单日志 >64MiB 只截断不失败；全构建合计 >1GiB 判失败（`[OUTPUT_LIMIT] limit=run`）。调 `mc.testkit.bot.log.limit.bytes` / `mc.testkit.bot.log.runLimit.bytes` 或 env `MC_TESTKIT_E2E_BOT_LOG_LIMIT_BYTES` / `_RUN_LIMIT_BYTES`。
 - **场景超时但业务没跑完**：等桩写结果上限默认 600s，用 `resultTimeoutSeconds` 按场景放宽（v0.18.0）。
 - **`mavenPlugin`/`mavenServer` 坐标解析失败**（v0.11.0）：按中文报错归因——坐标拼写 / 该坐标的仓库未声明（`PREFER_SETTINGS` 时只能写在 settings.gradle.kts）/ 拉取凭据缺失；`-SNAPSHOT` 放行、动态版本与区间被拒。
+- **`mavenServer`/`mavenPlugin` 带 classifier 仍取错制品**（v0.22.0+）：坐标须是 `group:artifact:version:classifier` 四段，第四段才是 classifier；同 artifact 不同 classifier 应落 `<artifact>-<version>-<classifier>.jar` 的不同镜像文件。别把 classifier 拼进第三段（`group:artifact:1.2.3-mojmap` 是版本号，不是 classifier）。段数越界 / 空段 / 空白 / 路径分隔符 / 相对路径段都配置期中文拒绝。
+- **仓库发了新 `-SNAPSHOT`，验收却仍跑旧服务端 / 旧依赖插件**（v0.23.1 修复）：旧版快照坐标命中镜像或 Gradle changing-module 缓存后不再查仓库。升级到 0.23.1 后快照坐标每次重新解析并关闭 changing-module 缓存；镜像只是最近一次解析的落盘副本与诊断位置，不再遮挡仓库。发布版坐标与 `*_JAR` 覆盖语义不变（覆盖时不解析坐标）。
+- **批量场景第一个 PASS、后续场景卡住 / 超时**：检查 bot 是否在批量模式先 `await execCommand(bot, 'mc-testkit-rearm <scenario> <resultFile>')` 再驱动；检查桩是否覆盖 `resetForNextScenario()` 复位了自有单次门，并在 `onScenarioRearmed` 做 per-scenario 初始化、触发点动态读当前 `scenarioId`。`MC_TESTKIT_E2E_BATCH_MODE` / `_BATCH_SCENARIO` / `_BATCH_RESULT_FILE` 三件套由编排注入，别手改。
+- **批量配置期被拒**：v1 批量只支持直连单后端 + 有 bot 的同后端成员；经代理 / 集群 / 压测、无 bot、含 `driver` / `readyScenario`、场景名含空白、成员重复、bot 显式 `action` 与场景名不一致、后端 < 1.8 都不支持。另注意成员 `before`/`after` 在批量里是批量级一次配对，逐场景清场用 `betweenScenarios`。
+- **`reconnectOnDisconnect({ delayMs })` 没生效 / 仍 3 秒重连**：须在本次 quit/end **前**登记，且仅下一次重连生效；`delayMs` 合法区间是整数毫秒 `[0, 2147483647]`，越界 / 非整串整数回落 env 或 3000 缺省；bot 包须 ≥ `0.4.0`。
+- **照模板跑 `quit-reconnect` 仍判「离场窗口不足」**：v0.23.1 模板 `bot/package.json` 仍钉 `@wcpe/mc-testkit-bot: ^0.3.0`，lockfile 也锁 0.3.0；把依赖改到 `^0.4.0` 并重新生成 lockfile / 重装 `node_modules` 后再跑。
+- **重连后桩判「离场窗口不足」但客户端明明等了很久**：`delayMs` 只保证客户端从 end 到下次连接的等待，服务端判离线可能更晚；必须用桩按 `PlayerQuitEvent` → 重进精确计时判定，不能拿客户端延迟反推服务端离场时长。经代理时尤其如此。
 - **npm install 报 404/401**（v0.17.0+）：`@wcpe/mc-testkit-bot` 在私有源——项目根或 `~/.npmrc` 加 `@wcpe:registry=https://maven.wcpe.top/repository/npm-release/`；残留过期 `_authToken` 会 401，删掉。
 - **被测插件在 Folia 上不加载**：桩的 Folia 兼容由共享构件反射调度保证；被测插件自身须支持 Folia（`folia-supported` 与调度器 API）。

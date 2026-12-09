@@ -28,7 +28,7 @@ pluginManagement {
 
 ```kotlin
 plugins {
-    id("top.wcpe.mc-testkit") version "0.18.0"   // 版本以 mc-testkit README/CHANGELOG 当前值为准
+    id("top.wcpe.mc-testkit") version "0.23.1"   // 0.23.1 为当前技能对齐版本；以 mc-testkit README/CHANGELOG 为准
 }
 
 mcTestkit {
@@ -50,7 +50,7 @@ mcTestkit {
 
 `template/` 是**拷贝脚手架、不在 maven 构件里**（编排插件运行期不依赖它），所以走网络插件接入时它**不随 maven 自动来**。执行前必须先问用户模板来源，禁止默认选择：
 
-- **内置模板快照**：用本技能 `assets/mc-testkit-template-v0.18.0.zip`。适合离线、可复现接入。
+- **内置模板快照**：用本技能 `assets/mc-testkit-template-v0.23.1.zip`（上游 `v0.23.1` 提交 `28b8170`）。适合离线、可复现接入；含 `quitReconnect.js` 等 0.23.x 模板内容（注意 bot 依赖仍钉 `^0.3.0`，用受控重连前按上文升级）。
 - **GitHub 实时拉取**：从 `wcpe/mc-testkit` 指定 tag/branch/commit 取 `template/`。适合需要精确对齐上游版本。
 
 用户选择后，定位本技能目录并运行对应命令：
@@ -59,8 +59,8 @@ mcTestkit {
 # 内置快照：不依赖网络
 node scripts/resolve-template.mjs --source embedded --destination e2e
 
-# GitHub 拉取：0.18.0 会归一到当前内置快照对应的发布提交
-node scripts/resolve-template.mjs --source github --version 0.18.0 --destination e2e
+# GitHub 拉取：0.23.1 会归一到发布提交 28b817082c6b2da23a17cbd6ac482b77b6f95d0c
+node scripts/resolve-template.mjs --source github --version 0.23.1 --destination e2e
 ```
 
 目标 `e2e/` 已存在时必须停下来确认；确认可覆盖后才加 `--force`。
@@ -71,7 +71,7 @@ node scripts/resolve-template.mjs --source github --version 0.18.0 --destination
 # 只取 template/ 一个目录（sparse-checkout）；版本对齐你用的 mc-testkit
 rm -rf .tmp/mctk
 git clone --filter=blob:none --sparse https://github.com/wcpe/mc-testkit .tmp/mctk
-git -C .tmp/mctk checkout 55c2aacb37d5dbb2a9e2089450163fad2ca70760
+git -C .tmp/mctk checkout 28b817082c6b2da23a17cbd6ac482b77b6f95d0c
 git -C .tmp/mctk sparse-checkout set template
 cp -r .tmp/mctk/template e2e        # 拷进你仓库、改名 e2e/；之后完全归你
 ```
@@ -80,12 +80,12 @@ cp -r .tmp/mctk/template e2e        # 拷进你仓库、改名 e2e/；之后完�
 
 桩 `harness/` 要改的几处：
 1. **包名**：`com.example.e2e` → 你的包名；同步改 `src/main/resources/plugin.yml` 的 `main` 与 `build.gradle.kts` 的 `group`。
-2. **协议胶水**：v0.17.0 起桩依赖共享构件 `top.wcpe.mc:harness-core`（`build.gradle.kts` 已配 maven.wcpe.top 仓库；Java 8 字节码、`plugin.yml` 不写 `api-version`，Paper 1.7.10–1.21 通吃）——结果写出/配置读取随构件升级，你只写业务场景，不要把协议代码拷回桩里自写。
-3. **MC 版本**：harness 目标已是 Java 8 + 不声明 api-version（0.9.3 起），**不用**再按后端版本改 `paper-api`/`api-version`——共享构件兼容段已覆盖。
-3. **读被测插件 API（可选）**：桩要调被测插件的 API 时，在 `plugin.yml` 加 `depend: [YourPlugin]`（控制加载顺序），在 `harness/build.gradle.kts` 加 `compileOnly("你的插件坐标")`。`-Xskip-metadata-version-check` 已就位，可引用「更新版 Kotlin 编译」的被测插件类。
-4. **Folia 后端（仅当你后端用 Folia）**：保留 `plugin.yml` 里的 `folia-supported: true`（否则 Folia 拒载桩）；桩骨架的调度已用反射做 Folia 兼容（`runSync`/`runLater` → `GlobalRegionScheduler`），**别删、别改回裸 `server.scheduler.runTask*`**。只跑 Paper 时这行无害（Paper 忽略它）。注意这只解决**桩**的 Folia 兼容；你的**被测插件**若要跑在 Folia 上，也得它自己支持 Folia。
+2. **协议胶水**：v0.17.0 起桩依赖共享构件 `top.wcpe.mc:harness-core`（当前 **0.5.0**；`build.gradle.kts` 已配 maven.wcpe.top 仓库；Java 8 字节码、`plugin.yml` 不写 `api-version`，Paper 1.7.10–1.21 通吃）——结果写出/配置读取随构件升级，你只写业务场景，不要把协议代码拷回桩里自写。0.5.0 的 harness 基类含常驻批量复位与 rearm，做 `batch` 时用这个版本。
+3. **MC 版本**：harness 字节码目标 Java 8 且 `plugin.yml` 不声明 api-version（模板已如此），**不用**再按后端版本改 `api-version`；`paper-api` 仅编译期依赖，按桩要使用的 API 选一个与编译 JDK 兼容的版本即可。
+4. **读被测插件 API（可选）**：桩要调被测插件的 API 时，在 `plugin.yml` 加 `depend: [YourPlugin]`（控制加载顺序），在 `harness/build.gradle.kts` 加 `compileOnly("你的插件坐标")`。`-Xskip-metadata-version-check` 已就位，可引用「更新版 Kotlin 编译」的被测插件类。
+5. **Folia 后端（仅当你后端用 Folia）**：保留 `plugin.yml` 里的 `folia-supported: true`（否则 Folia 拒载桩）；桩骨架的调度已用反射做 Folia 兼容（`runSync`/`runLater` → `GlobalRegionScheduler`），**别删、别改回裸 `server.scheduler.runTask*`**。只跑 Paper 时这行无害（Paper 忽略它）。注意这只解决**桩**的 Folia 兼容；你的**被测插件**若要跑在 Folia 上，也得它自己支持 Folia。
 
-机器人 `bot/`：v0.17.0 起 bot 内核来自共享 npm 构件 `@wcpe/mc-testkit-bot`（私有源 `maven.wcpe.top/repository/npm-release/`，匿名可读）——在消费方项目根或 `~/.npmrc` 加 `@wcpe:registry=https://maven.wcpe.top/repository/npm-release/`，否则 `npm install` 去公共 registry 报 404；`~/.npmrc` 里残留过期 `_authToken` 会报 401，删掉即可。bot 侧只需加场景文件（见 `authoring-scenarios.md`）。
+机器人 `bot/`：v0.17.0 起 bot 内核来自共享 npm 构件 `@wcpe/mc-testkit-bot`（私有源 `maven.wcpe.top/repository/npm-release/`，匿名可读）——在消费方项目根或 `~/.npmrc` 加 `@wcpe:registry=https://maven.wcpe.top/repository/npm-release/`，否则 `npm install` 去公共 registry 报 404；`~/.npmrc` 里残留过期 `_authToken` 会报 401，删掉即可。**模板 `bot/package.json` 在 v0.23.1 仍声明 `^0.3.0`**；受控重连 `reconnectOnDisconnect({ delayMs })` 需 `0.4.0+`，用前必须把依赖改到 `^0.4.0` 并重新生成 lockfile（否则 quit-reconnect 会按 3 秒缺省重连并判负）。bot 侧其余只需加场景文件（见 `authoring-scenarios.md`）。
 
 > **不要动冻结契约名**：桩里的 `E2E_READY` / `status` / `message` 等、机器人里的 `MC_TESTKIT_E2E_BOT_*` 读取名，都是编排对接的冻结契约（见三条铁律之三），改了就三方对不上。
 
@@ -147,7 +147,7 @@ build/mc-testkit/
 - [ ] settings 的 `pluginManagement` 声明了 maven 插件仓库（`maven.wcpe.top/.../maven-public`）、`build.gradle.kts` 经 `id("top.wcpe.mc-testkit") version "x.y.z"` 应用——**没有用 `includeBuild`**。
 - [ ] `build.gradle.kts` 应用插件、声明了 backend 与至少一个 scenario、`dependencies{}` 含被测插件（或靠自测模式/`from=` 产物来源）+ 桩 jar。
 - [ ] bot 依赖已声明私有 npm 源 `@wcpe:registry=https://maven.wcpe.top/repository/npm-release/`（v0.17.0+）。
-- [ ] 拷了 `template/`，改了桩包名 / `plugin.yml main` / `group` / MC 版本（paper-api + api-version 一致）。
+- [ ] 拷了 `template/`，改了桩包名 / `plugin.yml main` / `group` / `paper-api`；`plugin.yml` 仍**不声明** `api-version`。
 - [ ] 桩 jar 已 `./gradlew -p <harness> jar` 构建成功；`HARNESS_JAR` / 被测插件 jar 的 env 已导出。
 - [ ] `mcTestkit.botDir` 指向你的 bot 目录。
 - [ ] DB/Redis 等依赖服务已起（若被测插件需要）。

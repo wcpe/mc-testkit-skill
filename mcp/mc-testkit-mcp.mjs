@@ -3,10 +3,20 @@
 // 说明：本地 gradle 任务 Claude 也能直接经 Bash 跑；本 server 只是「最高级用法」里 MCP 组件的演示，
 //       提供安全的只读工具（读结果文件 / 列生成任务），不跑会阻塞的 serve、不做破坏性操作。要不要装看需要。
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
-const SERVER = { name: 'mc-testkit', version: '0.19.0' }
+const pluginVersion = (() => {
+  try {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+    return JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8')).version
+  } catch {
+    return '0.0.0'
+  }
+})()
+
+const SERVER = { name: 'mc-testkit', version: pluginVersion }
 
 const TOOLS = [
   {

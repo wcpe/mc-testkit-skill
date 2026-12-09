@@ -13,7 +13,7 @@ mc-testkit 对外接口有四类，均**已冻结**（破坏性变更升 major�
 
 ## 1. `mcTestkit { }` DSL 文法
 
-六个顶层块：`backend` / `proxy` / `scenario` / `dependencies` / `serve`（v0.4.0）/ `versionMatrix`（v0.10.0，多版本矩阵）。集群 / 压测 / 多 bot 是在 `scenario` 块内**加法扩展**；**持久手测**则用新增的 `serve` 块（见下方 (f)）——它起拓扑挂住供真人手测、**不判定**，与 `scenario`（bot 驱动 + 判定）是两条不同的命。
+七个顶层块：`backend` / `proxy` / `scenario` / `dependencies` / `serve`（v0.4.0）/ `versionMatrix`（v0.10.0，多版本矩阵）/ `batch`（v0.22.0，常驻批量车道）。集群 / 压测 / 多 bot 是在 `scenario` 块内**加法扩展**；**持久手测**用 `serve` 块（见下方 (f)）——它起拓扑挂住供真人手测、**不判定**，与 `scenario`（bot 驱动 + 判定）是两条不同的命；**常驻批量**用 `batch` 块（见下方 (g)）——同后端一组场景共享一次服务端起停、逐场景 rearm 连续判定，既有六块语义不变。
 
 ```kotlin
 mcTestkit {
@@ -26,6 +26,7 @@ mcTestkit {
         env("MYPLUGIN_NODE", "s1")                                  // 节点运行时注入：只进本后端子进程（禁止 MC_TESTKIT_E2E_ 前缀）
         templateDirectory("MC_TESTKIT_E2E_S1_TEMPLATE_DIR")         // 节点模板目录（env 名或路径，覆盖旧全局 SERVER_TEMPLATE_DIR）
         mavenServer("io.papermc.paper:paper:1.12.2")                // v0.11.0 可省；服务端 jar 按 Maven 坐标（优先级：*_JAR > 坐标 > 内置下载）
+        // mavenServer("com.example:server:1.2.3:mojmap")            // v0.22.0 起可带 classifier 四段式；同 artifact 不同 classifier 落不同镜像文件
         runDirectory = "run/s1"  // v0.18.0 可省；持久运行目录（相对工程目录），不再每轮清空（FR-33）
     }
 
@@ -121,6 +122,14 @@ mcTestkit {
     // —— 多版本矩阵（v0.10.0，第 6 个顶层块）——
     // versionMatrix("v") { version("1.8.8"); version("1.20.1") } → 自动展开 backend("v<key>") +
     // scenario("full-<key>"|"smoke-<key>")，注册串行聚合任务 e2eMatrixV / e2eMatrixVSmokeOnly
+
+    // —— 常驻批量（v0.22.0，第 7 个顶层块）：同后端一组场景共享一次服务端起停 ——
+    // batch("chest-suite") {
+    //     scenarios("chest-open", "chest-take", "chest-put")   // 按名引用，执行顺序 = 声明顺序
+    //     rearmSettleSeconds = 5                               // rearm 沉降窗口（秒），默认 5，可配 0
+    //     continueOnFail = true                                // 单成员 FAIL 后是否继续，默认 true；结果文件超时缺席永远中止整批
+    //     betweenScenarios(CleanupChestHook())                 // 场间清场钩子（消费方具名类，可多个）
+    // }
 }
 ```
 
@@ -131,6 +140,12 @@ mcTestkit {
 **v0.18.0 持久运行目录**：默认运行目录 `<buildDir>/mc-testkit/run-<后端名>` 每轮重铺（留 `libraries`/`cache`/`assets`/`versions`）；声明 `runDirectory` 后不每轮清空，世界与插件数据留到下一轮。校验：不能是工程目录或其上级、不能与 `<buildDir>/mc-testkit` 重叠、两个后端不能同目录或嵌套。运行目录注入用 `mcTestkit.backendRunDirectory("<后端名>")`（Provider<Directory>），别自己拼路径。
 
 **v0.16.0 共享后端串行**：多场景共用同一后端时框架自动挂 `mustRunAfter` 链串行执行（无开关）。
+
+**v0.22.0 常驻批量（`batch`）**：成员场景必须**直连单后端 + 至少一个 bot**，且全部成员解析到同一后端；经代理 / 集群 / 压测、含 `driver` 或 `readyScenario`、无 bot、场景名含空白、成员重复引用、bot 显式 `action` 不等于场景名、后端版本 < 1.8 都在配置期中文拒绝（V1–V10）。成员原有 `e2e<Key>` 任务照常保留，批量另生成 `e2eBatch<Name>` / `stopBatch<Name>`。批量里成员 `beforeScenario` / `afterScenario` 是**批量级**一次配对；逐场景隔离清场用 `betweenScenarios`。桩侧须覆盖 `resetForNextScenario()` 复位自有单次门、在 `onScenarioRearmed(requester, newScenarioId)` 做 per-scenario 初始化、动态读当前 `scenarioId`——join 即时型桩不适用批量后续场景。批量钩子进程的监管寿命按 `Σ(resultTimeoutSeconds + rearmSettleSeconds) + 600s` 宽限计算并封顶；该值只用于钩子监管，逐场景 bot 仍按单场景寿命。
+
+**v0.22.0 Maven classifier 四段式**：`mavenServer(...)` / `mavenPlugin(...)` 接受 `group:artifact:version:classifier`；第四段是 classifier，镜像路径按 Maven 命名 `<artifact>-<version>-<classifier>.jar` 推导，同 artifact 不同 classifier 不会互相覆盖。段数越界 / 空段 / 空白 / 路径分隔符 / 相对路径段、动态版本与版本区间照旧拒绝。**注意**：第三段仍是完整版本号（如 `1.2.3-mojmap` 这种写进版本段的方式不是 classifier，classifier 必须是独立的第四段）。
+
+**v0.23.1 快照坐标刷新**：`-SNAPSHOT` 坐标每次重新创建并解析 detached configuration，关闭 changing-module 缓存；解析结果仍原子刷新到 `<mc-testkit-jars>/maven/...` 镜像，但该镜像只作最近一次解析的落盘副本与诊断位置，**不再作为后续命中的权威来源**。发布版坐标的镜像命中 / 离线复用 / 零仓库访问语义不变；设了对应 `*_JAR` 覆盖时坐标不参与解析。
 
 **多版本拉起（FR-21）**：8 个代表版本（1.7.10 / 1.8.8 / 1.12.2 / 1.16.5 / 1.17.1 / 1.19.4 / 1.20.1 / 1.21.1）Paper 下载、拉起与版本感知配置适配；`version` 也可写 `26.2` 等新版号（major≥26 走现代启动参数）。按版本自动：过滤 `server.properties` 不支持键、生成 `paper.yml` / `paper-global.yml`、选择 Java 运行时（`MC_TESTKIT_JAVA_HOME_<版本段>` 覆盖 > `JAVA_HOME` 回退 > 当前 JVM；1.7.10 自动跳过 bot 并告警）。
 
@@ -153,6 +168,8 @@ mcTestkit {
 | `stop<Key>Cluster` | 同上 | 停该集群全部后端与代理（按 pid）；由 `e2e<Key>Cluster` `finalizedBy` 触发 |
 | `e2e<Key>Stress` | 场景声明了 `stress{}` | 压测跑：N 服 × M bot 钉服施压 + 各服结果聚合判定 |
 | `stop<Key>Stress` | 同上 | 停该压测全部后端 + 代理 + bot |
+| `e2eBatch<Name>` | 声明了 `batch(...)`（v0.22.0） | 常驻批量：后端一次起停 + 桩常驻复位，逐成员连续判定；成员 FAIL 默认聚合跑完（`continueOnFail=true`），结果文件超时缺席永远中止整批 |
+| `stopBatch<Name>` | 同上 | 停该批的后端与机器人；`e2eBatch<Name>` 经 `finalizedBy` 触发，亦可单独调 |
 | `serve<Key>` | 声明了 `serve(...)` 块（v0.4.0） | 持久手测：起后端（集群 `backends` 则 N 后端、`via` 则加代理）挂住供真人连入，**不判定**；前台阻塞到手动停 |
 | `stop<Key>Serve` | 同上 | 停该 serve 的全部后端 + 代理 + bot（按 pid）；供另一终端停 / Ctrl+C 没清干净时兜底 |
 | `stopProxy<Proxy>` | 有代理 | 停某代理（按 pid）；亦可单独调 |
@@ -169,6 +186,7 @@ mcTestkit {
 - `scenario("cross-server"){ backends(...) }` → `e2eCrossServerCluster` + `stopCrossServerCluster`
 - `scenario("continuous-stress"){ stress{} }` → `e2eContinuousStressStress` + `stopContinuousStressStress`（`Stress` 后缀照加，看着叠字是对的）
 - `serve("dev"){ backend="s1" }` → `serveDev` + `stopDevServe`（serve 名折 PascalCase；集群 serve `serve("dev"){ backends(...) }` 任务名不变，仍是 `serveDev`）
+- `batch("chest-suite"){ scenarios("chest-open","chest-take") }` → `e2eBatchChestSuite` + `stopBatchChestSuite`
 
 `<Key>` 缺省后端：场景没写 `backend=` 时取首个声明的后端。**单场景多 bot 不新增任务名**——既有任务起多个 bot 进程并随场景结束按 pid 全部收尾。
 
@@ -197,13 +215,24 @@ mcTestkit {
 > **serve 持久手测的保留哨兵**（v0.4.0）：serve 起后端时经 `SCENARIO` 下发**保留场景 id** `__mc_testkit_serve__`（契约常量 `McTestkitContract.SERVE_SCENARIO_ID`），且**不下发 `RESULT_FILE`**（serve 不判定）。模板桩 `ScenarioName.SERVE` 认这个字面量即进入空闲（不驱动 / 不挂超时 / 不关服）——桩侧按字面量对齐（同其它冻结名，别改）。老桩不认它会在 `onEnable` 抛错被禁用，服务端照常挂起。
 
 **代理**
-`WATERFALL_JAR`/`WATERFALL_VERSION`、`VELOCITY_JAR`/`VELOCITY_VERSION`、`BUNGEECORD_JAR`/`BUNGEECORD_VERSION`、`PROXY_PORT`、`PROXY_BASE_PORT`、`BOT_LOG_LIMIT_BYTES`（单日志上限，默认 64MiB，v0.18.0）、`BOT_LOG_RUN_LIMIT_BYTES`（全构建 bot/钩子输出合计上限，默认 1GiB，超限判失败）。
+`WATERFALL_JAR`/`WATERFALL_VERSION`、`VELOCITY_JAR`/`VELOCITY_VERSION`、`BUNGEECORD_JAR`/`BUNGEECORD_VERSION`、`PROXY_PORT`、`PROXY_BASE_PORT`。
+输出预算（FR-34）：`BOT_LOG_LIMIT_BYTES`（单日志上限，默认 64MiB，v0.18.0）/ `BOT_LOG_RUN_LIMIT_BYTES`（全构建 bot/钩子输出合计上限，默认 1GiB，超限判失败）。
 > Waterfall 版本只认 **major.minor**（后端 `1.20.1` → `1.20`）；传完整补丁号会 404。Waterfall/BungeeCord 下载版本缺省取**后端版本**；**Velocity 用自有版本**（`VELOCITY_VERSION` 缺省 `3.5.1`，与后端 MC 版本无关）。
 > **Velocity（v0.3.0 实装 modern forwarding）**：支持单后端经代理 / 集群 `/server` 切 / 崩溃接管 fallback；**不支持压测钉服**（单端口无法「一端口对一后端」），`stress + via=velocity` 配置期中文报错。`velocity.toml` + 后端 `paper-global proxies.velocity` + `forwarding.secret` + 放行离线机器人，编排全自动写，消费方只声明 `platform = velocity` + `routesTo(...)`。
 
 **机器人**
-`BOT_ACTION`（场景 action，内核据此分发）、`BOT_HOST`/`BOT_PORT`/`BOT_USERNAME`/`BOT_AUTH`/`BOT_VERSION`、`BOT_CONNECT_TIMEOUT_MS`(默认 300000)/`BOT_RETRY_DELAY_MS`(3000)/`BOT_READY_TIMEOUT_MS`(60000)。
+`BOT_ACTION`（场景 action，内核据此分发）、`BOT_HOST`/`BOT_PORT`/`BOT_USERNAME`/`BOT_AUTH`/`BOT_VERSION`、`BOT_CONNECT_TIMEOUT_MS`(默认 300000)/`BOT_RETRY_DELAY_MS`(3000)/`BOT_READY_TIMEOUT_MS`(60000)/`BOT_RECONNECT_DELAY_MS`（断线重连延迟毫秒，缺省 3000，合法整数 `[0, 2147483647]`；越界 / 非整串整数回落缺省；编排不下发缺省，消费方经 `bot { env(...) }` 或 shell env 覆盖）。
 > 经代理时 `BOT_VERSION` 由编排**自动固定为后端版本**（环境契约），别自己设。
+> 受控重连只保证**客户端**从 end 到下次连接的等待；服务端实际离场时长须由桩按 `PlayerQuitEvent` → 重进精确计时判定。场景内用 `reconnectOnDisconnect({ delayMs })` 逐次覆盖、仅下一次重连生效；须在本次 quit/end 前登记。
+
+**批量专用（编排→bot，v0.22.0）**
+| 名 | 含义 |
+|---|---|
+| `BATCH_MODE` | `true` 表示本 bot 跑在批量车道，驱动函数须先 rearm 再驱动 |
+| `BATCH_SCENARIO` | 本 bot 应 rearm 到的场景 id（= 场景 DSL 名） |
+| `BATCH_RESULT_FILE` | 本 bot 应 rearm 到的结果文件绝对路径（与上一项配对） |
+
+> 完整名以 `MC_TESTKIT_E2E_` 为前缀（下表略去）：`MC_TESTKIT_E2E_BATCH_MODE` / `MC_TESTKIT_E2E_BATCH_SCENARIO` / `MC_TESTKIT_E2E_BATCH_RESULT_FILE`。服务端侧另有 `MC_TESTKIT_E2E_PERSISTENT_BATCH=true`（编排→桩，桩据此判定后不关服；harness-core 0.5.0 已支持）。
 
 **集群 / 压测**
 | 名 | 含义 |
