@@ -2,7 +2,7 @@
 
 [wcpe/mc-testkit](https://github.com/wcpe/mc-testkit) 的**使用技能**（AI 编码助手插件）：帮助手把 mc-testkit 的 E2E / serve 编排接进 Minecraft 插件项目（Bukkit / Paper / Folia / Spigot 后端，Velocity / Waterfall / BungeeCord 代理），并按纪律写场景、跑任务、读结果、排障。
 
-上游 mc-testkit 本身是 Gradle 编排插件 `top.wcpe.mc-testkit`：负责下载并起真实后端/代理、驱动 mineflayer 机器人、读结果文件判 PASS/FAIL。本仓是它的「怎么用」知识包——技能正文 + 冻结契约护栏 + 模板快照 + 只读 MCP。当前对齐 **mc-testkit v0.23.1**（插件自身 0.20.0）。
+上游 mc-testkit 本身是 Gradle 编排插件 `top.wcpe.mc-testkit`：负责下载并起真实后端/代理、驱动 mineflayer 机器人、读结果文件判 PASS/FAIL。本仓是它的「怎么用」知识包——技能正文 + 冻结契约护栏 + 模板快照 + 只读 MCP。当前对齐 **mc-testkit v0.23.1**（插件自身 0.21.0）。
 
 仓库根提供 agent-plugins 1.0.0 的 `plugin.json`（平台名 `mc-testkit-skill`）。Claude Code 与 Devin 的插件清单仍使用平台别名 `mc-testkit`，技能内容与版本一致。
 

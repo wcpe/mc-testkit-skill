@@ -1,6 +1,6 @@
 {
   "name": "mc-testkit",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "给 Minecraft(Bukkit/Paper/Folia/Spigot) 插件项目对接 mc-testkit：mcTestkit{} DSL 声明真实代理+后端拓扑（含多版本矩阵/常驻 batch 车道/Maven 坐标 classifier 四段式/持久运行目录）、template 脚手架、真实机器人驱动 E2E（冒烟/经代理/集群/压测/多 bot/生命周期钩子/受控重连），以及 serve 持久手测（起服挂住供真人客户端连入、控制台 stdin 命令）。捆绑技能 + 斜杠命令(/mc-testkit-init|serve|scenario) + 可选冻结契约护栏脚本 + 只读 MCP server。只走 maven 网络插件、禁用 includeBuild；复制 template 前必须确认使用内置快照还是从 wcpe/mc-testkit 实时拉取。内置模板对齐 mc-testkit v0.23.1（常驻 batch / harness-core 0.5.0 / 受控重连需 bot 0.4.0+ / 快照坐标刷新修复）。",
   "author": {
     "name": "WCPE",
