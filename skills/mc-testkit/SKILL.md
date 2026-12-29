@@ -16,11 +16,11 @@ mc-testkit 的形态是：Gradle 编排插件 `top.wcpe.mc-testkit` 负责起真
 - **内置模板快照**：使用本技能 `assets/mc-testkit-template-v0.23.1.zip`，来源为 `wcpe/mc-testkit` 版本 `0.23.1`、提交 `28b817082c6b2da23a17cbd6ac482b77b6f95d0c`。含 `quitReconnect.js` 等 0.23.x 模板内容（bot 依赖仍钉 `^0.3.0`，受控重连前须升级到 `>=0.4.0`）；优点是离线、可复现；缺点是可能落后上游。
 - **GitHub 实时拉取**：从 `https://github.com/wcpe/mc-testkit` 的指定 tag/branch/commit sparse-checkout `template/`。优点是能对齐用户指定版本；缺点是依赖网络和上游可用性。
 
-用户未明确选择时，只提问，不执行复制。用户选择后，定位本技能目录（包含本 `SKILL.md`），再运行：
+用户未明确选择时，只提问，不执行复制。用户选择后，将 `SKILL_DIR` 指向包含本 `SKILL.md` 的技能目录，在消费项目根目录运行所选命令。使用 Python 3.9+ 标准库。
 
 ```bash
-node scripts/resolve-template.mjs --source embedded --destination e2e
-node scripts/resolve-template.mjs --source github --version 0.23.1 --destination e2e
+python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" template --source embedded --destination e2e
+python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" template --source github --version 0.23.1 --destination e2e
 ```
 
 目标目录已存在时必须再次确认；确认可覆盖后才加 `--force`。
@@ -56,9 +56,9 @@ node scripts/resolve-template.mjs --source github --version 0.23.1 --destination
 - 技能：本 `mc-testkit` 技能负责触发、路由、约束和模板来源确认。
 - 资产：内置 `0.23.1` 模板快照，供离线/可复现接入使用（旧 `0.18.0` 快照保留，仅供历史映射）。
 - 共享构件：桩 `harness-core` **0.5.0**（常驻批量复位 / rearm）；受控重连需 bot `@wcpe/mc-testkit-bot` **≥ 0.4.0**（模板仍钉 `^0.3.0`，用前升级并重锁）。
-- 脚本：`scripts/resolve-template.mjs` 统一复制内置模板或 GitHub 模板（版本↔提交映射含 0.4.1–0.23.1 已发布版本，默认 0.23.1）。
-- MCP：`mc_testkit_read_result` 读结果文件；`mc_testkit_list_tasks` 列 Gradle 生成任务。
-- 可选护栏默认关闭。手动启用后，PreToolUse 硬拦截新增 `includeBuild(".../mc-testkit")`，PostToolUse 继续提醒冻结契约名不改名。
+- `scripts/mc_testkit.py template` 统一复制内置模板或 GitHub 模板，保留 0.4.1–0.23.1 的已发布版本映射，默认版本 0.23.1。
+- 在受信任的消费项目根目录执行 `python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" tasks` 列出生成的 Gradle 任务，`result <场景名>` 读取结果。两者都可加 `--project-dir <项目根>`。
+- 修改 Gradle 或桩、bot 后，按需执行 `python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" check <文件路径...>`。发现 `includeBuild` 引入 mc-testkit 时返回 2，触及冻结名称时提醒复核。也支持从标准输入检查 `--patch` 的新增行或 `--event` 的编辑 JSON。不会自动拦截命令或编辑。
 
 ## 完成判据
 

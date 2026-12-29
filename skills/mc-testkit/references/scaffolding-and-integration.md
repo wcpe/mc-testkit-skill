@@ -53,14 +53,14 @@ mcTestkit {
 - **内置模板快照**：用本技能 `assets/mc-testkit-template-v0.23.1.zip`（上游 `v0.23.1` 提交 `28b8170`）。适合离线、可复现接入；含 `quitReconnect.js` 等 0.23.x 模板内容（注意 bot 依赖仍钉 `^0.3.0`，用受控重连前按上文升级）。
 - **GitHub 实时拉取**：从 `wcpe/mc-testkit` 指定 tag/branch/commit 取 `template/`。适合需要精确对齐上游版本。
 
-用户选择后，定位本技能目录并运行对应命令：
+用户选择后，将 `SKILL_DIR` 指向包含 `SKILL.md` 的技能目录，在消费项目根目录运行所选命令。
 
 ```bash
 # 内置快照：不依赖网络
-node scripts/resolve-template.mjs --source embedded --destination e2e
+python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" template --source embedded --destination e2e
 
 # GitHub 拉取：0.23.1 会归一到发布提交 28b817082c6b2da23a17cbd6ac482b77b6f95d0c
-node scripts/resolve-template.mjs --source github --version 0.23.1 --destination e2e
+python -X utf8 "$SKILL_DIR/scripts/mc_testkit.py" template --source github --version 0.23.1 --destination e2e
 ```
 
 目标 `e2e/` 已存在时必须停下来确认；确认可覆盖后才加 `--force`。

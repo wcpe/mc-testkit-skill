@@ -13,8 +13,8 @@ argument-hint: "[后端 MC 版本，默认 1.20.1]"
    - GitHub 实时拉取：从 `wcpe/mc-testkit` 指定 tag/branch/commit 取 `template/`，依赖网络、可对齐上游版本。
    用户未选择时只提问，不复制。用户选择后优先用技能脚本：
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/skills/mc-testkit/scripts/resolve-template.mjs" --source embedded --destination e2e
-   node "${CLAUDE_PLUGIN_ROOT}/skills/mc-testkit/scripts/resolve-template.mjs" --source github --version <当前版本> --destination e2e
+   python -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/mc-testkit/scripts/mc_testkit.py" template --source embedded --destination e2e
+   python -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/mc-testkit/scripts/mc_testkit.py" template --source github --version <当前版本> --destination e2e
    ```
    如必须手工从 GitHub 取（不依赖本机 mc-testkit 副本）：
    ```bash
