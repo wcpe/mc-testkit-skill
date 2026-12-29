@@ -41,7 +41,7 @@ test('manifest hook and MCP paths resolve', () => {
   assert.equal(codex.skills, './skills/')
   assert.equal(codex.mcpServers, './.codex-mcp.json')
   assert.equal(codex.hooks, './hooks/codex.json')
-  assert.equal(claude.hooks, './hooks/hooks.json')
+  assert.equal(claude.hooks, undefined, 'Claude auto-loads hooks/hooks.json; declaring it again duplicates hooks')
   assert.equal(devin.mcpServers['mc-testkit'].command, 'node')
   assert.equal(devin.mcpServers['mc-testkit'].args[0], 'mcp/mc-testkit-mcp.mjs')
   assert.equal(devin.mcpServers['mc-testkit'].cwd, '.')
