@@ -16,13 +16,13 @@
 - **共享构件**：桩 `top.wcpe.mc:harness-core:0.5.0`（含常驻批量复位 / rearm）；受控重连需 bot `@wcpe/mc-testkit-bot >= 0.4.0`（模板 `package.json` 仍钉 `^0.3.0`，用前需升级）
 - **serve 持久手测**：起真实服务端挂住供真人连入；控制台 stdin 命令（v0.13+）与 Windows ConPTY 附加控制台；人机混场自驱 bot
 - **排障**：假绿（无条件 PASS 占位）、三处 id 不一致、冻结契约名误改、`output-run.state` 接手被拒与 `stopE2eProcesses`、bot 输出预算超限、Maven 坐标解析失败、`-SNAPSHOT` 陈旧镜像/changing-module 缓存（0.23.1 已修）、私有 npm 源 404/401
-- **冻结契约护栏 hook**：PreToolUse 硬拦截 Gradle build/settings 新增 `includeBuild(".../mc-testkit")`；PostToolUse 继续检查并提醒桩/bot 的冻结契约名只许用不许改
+- **可选冻结契约检查**。默认不在每次编辑时启动 Node。手动启用后，`PreToolUse` 拦截 Gradle build/settings 新增 `includeBuild(".../mc-testkit")`，`PostToolUse` 继续检查并提醒保护冻结契约名。
 
 ## 安装
 
 ### Claude Code 插件
 
-仓库根带 `.claude-plugin/plugin.json`；`skills/`、`commands/`、`hooks/` 沿用 CC 插件布局，hook 入口为 `hooks/hooks.json`：
+仓库根带 `.claude-plugin/plugin.json`，默认加载技能与命令。
 
 ```bash
 claude plugin add /path/to/mc-testkit-skill   # 或按 marketplace 插件装入
@@ -32,11 +32,15 @@ claude plugin add /path/to/mc-testkit-skill   # 或按 marketplace 插件装入
 
 ### Codex 插件
 
-`.codex-plugin/plugin.json`（`skills` → `./skills/`、`mcpServers` → `./.codex-mcp.json`、`hooks` → `./hooks/codex.json`），按 Codex 插件目录装入。旧的 `.codex-plugin/mcp.json` 保留兼容。
+`.codex-plugin/plugin.json`（`skills` → `./skills/`、`mcpServers` → `./.codex-mcp.json`），按 Codex 插件目录装入。旧的 `.codex-plugin/mcp.json` 保留兼容。
 
 ### Devin 插件
 
-`.devin-plugin/plugin.json` manifest + `skills/mc-testkit/SKILL.md` + 根 `.mcp.json`（mc-testkit MCP：读结果文件 / 列生成任务，Node 直跑）。在 Devin 侧用仓库 URL 安装即可；护栏 hook 入口为根 `hooks.json`，三端命令统一经 `hooks/run-hook.mjs`。
+`.devin-plugin/plugin.json` manifest + `skills/mc-testkit/SKILL.md` + 根 `.mcp.json`（mc-testkit MCP：读结果文件 / 列生成任务，Node 直跑）。在 Devin 侧用仓库 URL 安装即可。
+
+### 按需启用冻结契约检查
+
+在自己的插件副本中，将对应平台清单的 `hooks` 字段指向 `./hooks/optional/claude.json`、`./hooks/optional/codex.json` 或 `./hooks/optional/devin.json`。只为实际使用的平台启用一次。启用后，匹配的编辑操作会经 `hooks/run-hook.mjs` 启动 Node。禁用自动检查时，仍须遵守技能中的构建与冻结契约规则。
 
 ### 任何只认技能目录的 agent
 
@@ -51,8 +55,8 @@ plugin.json                  # agent-plugins 1.0.0 根清单（mc-testkit-skill�
 .devin-plugin/plugin.json    # Devin manifest
 .mcp.json                    # Claude/Devin MCP server（node mcp/mc-testkit-mcp.mjs）
 .codex-mcp.json              # Codex MCP server（内容与 .codex-plugin/mcp.json 等价）
-hooks/                       # 冻结契约护栏（Claude hooks.json / claude.json、Codex codex.json、共用 run-hook.mjs）
-hooks.json                   # Devin hook 入口
+hooks/                       # 护栏脚本及共用启动器 run-hook.mjs
+hooks/optional/              # 可选的 claude.json、codex.json、devin.json 配置
 commands/                    # 3 个斜杠命令
 mcp/                         # 只读 MCP server 实现
 skills/mc-testkit/

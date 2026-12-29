@@ -24,7 +24,6 @@
   ],
   "skills": "./skills/",
   "mcpServers": "./.codex-mcp.json",
-  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "mc-testkit",
     "shortDescription": "Minecraft plugin E2E testing workflows",

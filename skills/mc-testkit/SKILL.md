@@ -58,7 +58,7 @@ node scripts/resolve-template.mjs --source github --version 0.23.1 --destination
 - 共享构件：桩 `harness-core` **0.5.0**（常驻批量复位 / rearm）；受控重连需 bot `@wcpe/mc-testkit-bot` **≥ 0.4.0**（模板仍钉 `^0.3.0`，用前升级并重锁）。
 - 脚本：`scripts/resolve-template.mjs` 统一复制内置模板或 GitHub 模板（版本↔提交映射含 0.4.1–0.23.1 已发布版本，默认 0.23.1）。
 - MCP：`mc_testkit_read_result` 读结果文件；`mc_testkit_list_tasks` 列 Gradle 生成任务。
-- 护栏 hook：PreToolUse 硬拦截新增 `includeBuild(".../mc-testkit")`，PostToolUse 继续提醒冻结契约名不改名。
+- 可选护栏默认关闭。手动启用后，PreToolUse 硬拦截新增 `includeBuild(".../mc-testkit")`，PostToolUse 继续提醒冻结契约名不改名。
 
 ## 完成判据
 

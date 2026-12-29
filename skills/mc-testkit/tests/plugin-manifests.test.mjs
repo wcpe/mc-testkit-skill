@@ -33,28 +33,32 @@ test('four plugin manifests stay aligned', () => {
   assert.deepEqual([...devin.keywords].sort(), [...codex.keywords].sort())
 })
 
-test('manifest hook and MCP paths resolve', () => {
+test('manifests keep MCP enabled without automatic tool hooks', () => {
   const codex = readJson('.codex-plugin', 'plugin.json')
   const claude = readJson('.claude-plugin', 'plugin.json')
   const devin = readJson('.devin-plugin', 'plugin.json')
 
   assert.equal(codex.skills, './skills/')
   assert.equal(codex.mcpServers, './.codex-mcp.json')
-  assert.equal(codex.hooks, './hooks/codex.json')
-  assert.equal(claude.hooks, undefined, 'Claude auto-loads hooks/hooks.json; declaring it again duplicates hooks')
+  const root = readJson('plugin.json')
+  for (const manifest of [root, codex, claude, devin]) {
+    assert.equal(manifest.hooks, undefined)
+  }
+  assert.equal(root.extensions?.['com.openai']?.hooks, undefined)
+  for (const file of ['hooks.json', 'hooks/hooks.json', 'hooks/claude.json', 'hooks/codex.json']) {
+    assert.equal(existsSync(path.join(repoRoot, file)), false, `unexpected automatic hook: ${file}`)
+  }
   assert.equal(devin.mcpServers['mc-testkit'].command, 'node')
   assert.equal(devin.mcpServers['mc-testkit'].args[0], 'mcp/mc-testkit-mcp.mjs')
   assert.equal(devin.mcpServers['mc-testkit'].cwd, '.')
-  assert.equal(devin.hooks, './hooks.json')
 
   for (const relative of [
     'plugin.json',
     '.codex-mcp.json',
     '.mcp.json',
-    'hooks.json',
-    'hooks/hooks.json',
-    'hooks/claude.json',
-    'hooks/codex.json',
+    'hooks/optional/devin.json',
+    'hooks/optional/claude.json',
+    'hooks/optional/codex.json',
     'hooks/run-hook.mjs',
     'hooks/guard-mc-testkit.js',
     'mcp/mc-testkit-mcp.mjs',
@@ -75,13 +79,10 @@ test('manifest hook and MCP paths resolve', () => {
   assert.equal(existsSync(path.join(repoRoot, claudeMcpArg.replace(/^\$\{[A-Z_]+\}/, ''))), true)
 })
 
-test('cross-host hook configs use the same matcher and launcher', () => {
-  const claudeHooks = readJson('hooks', 'hooks.json')
-  const claudeAlias = readJson('hooks', 'claude.json')
-  const codexHooks = readJson('hooks', 'codex.json')
-  const devinHooks = readJson('hooks.json')
-
-  assert.deepEqual(claudeAlias, claudeHooks)
+test('optional cross-host hook configs use the same matcher and launcher', () => {
+  const claudeHooks = readJson('hooks', 'optional', 'claude.json')
+  const codexHooks = readJson('hooks', 'optional', 'codex.json')
+  const devinHooks = readJson('hooks', 'optional', 'devin.json')
   const claudeEvents = claudeHooks.hooks
   const codexEvents = codexHooks.hooks
   assert.ok(Array.isArray(claudeEvents.PreToolUse))

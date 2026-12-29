@@ -13,6 +13,5 @@
       "args": ["mcp/mc-testkit-mcp.mjs"],
       "cwd": "."
     }
-  },
-  "hooks": "./hooks.json"
+  }
 }
